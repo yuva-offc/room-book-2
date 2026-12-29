@@ -1,61 +1,115 @@
 /**
- * Sign-in for an app that keeps its own users (Supabase and Neon have their
- * own). Signing in or out shows on every screen at once, and is kept between
- * visits.
+ * Sign-in for the app's own employees. The server keeps the session in a
+ * cookie; this file asks the server who is signed in and offers sign-in,
+ * sign-up and sign-out to the screens.
  *
- *   // src/App.tsx: the sign-in page is open to everyone, the rest needs a user
- *   <Routes>
- *     <Route path="/login" element={<Login />} />
- *     <Route path="/*" element={<RequireSignIn><AppShell ...>...</AppShell></RequireSignIn>} />
- *   </Routes>
+ *   // src/App.tsx: wrap the app once, guard the pages that need a user
+ *   <AuthProvider>
+ *     <Route path="/signin" element={<SignIn />} />
+ *     <Route path="/availability" element={<RequireSignIn><Index /></RequireSignIn>} />
+ *   </AuthProvider>
  *
- *   // the sign-in button on the Login page: on to where they were going
- *   const navigate = useNavigate();
- *   const location = useLocation();
- *   signIn({ name: "Alex Morgan", email: "alex@example.com", role: "admin" });
- *   navigate(location.state?.from ?? "/");
- *
- *   // anywhere: who is signed in (null when nobody is), and signing out
- *   const user = useUser();
- *   <Button onClick={signOut}>Sign out</Button>
- *
- * This decides what the screens show. It is not protection: anyone can change
- * what their own browser stores. When the app has a server, anything private
- * is checked there too.
+ *   const user = useUser();          // null when nobody is signed in
+ *   const { signIn, signOut } = useAuth();
  */
-import type { ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
-import { createStore } from "@/lib/store";
+import { LoadingState } from "@/components/states/LoadingState";
 
 export interface User {
+  id: string;
   name: string;
-  email?: string;
-  /** What this person may do, when the app has kinds of user. */
-  role?: string;
+  email: string;
 }
 
-const session = createStore<User | null>("session", () => null);
+export class AuthError extends Error {
+  fields: string[];
+  constructor(message: string, fields: string[] = []) {
+    super(message);
+    this.fields = fields;
+  }
+}
 
-/** Who is signed in, or null. Redraws when that changes. */
+interface AuthContextValue {
+  user: User | null;
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+async function call(action: string, method: "GET" | "POST", body?: unknown) {
+  const response = await fetch(`/api/auth?action=${action}`, {
+    method,
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    user?: User | null;
+    error?: string;
+    fields?: string[];
+  };
+  if (!response.ok) {
+    throw new AuthError(data.error ?? "Something went wrong. Try again.", data.fields);
+  }
+  return data;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    call("me", "GET")
+      .then((data) => setUser(data.user ?? null))
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const data = await call("signin", "POST", { email, password });
+    setUser(data.user ?? null);
+  }, []);
+
+  const signUp = useCallback(async (name: string, email: string, password: string) => {
+    const data = await call("signup", "POST", { name, email, password });
+    setUser(data.user ?? null);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await call("signout", "POST");
+    setUser(null);
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, loading, signIn, signUp, signOut }),
+    [user, loading, signIn, signUp, signOut],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useAuth must be used inside AuthProvider");
+  return value;
+}
+
+/** Who is signed in, or null. */
 export function useUser(): User | null {
-  return session.use();
+  return useAuth().user;
 }
 
-export function signIn(user: User): void {
-  session.set(user);
-}
-
-export function signOut(): void {
-  session.set(null);
-}
-
-/** Shows its content only to someone signed in; sends anyone else to /login. */
+/** Shows its content only to someone signed in; sends anyone else to /signin. */
 export function RequireSignIn({ children }: { children: ReactNode }) {
-  const user = useUser();
+  const { user, loading } = useAuth();
   const location = useLocation();
+  if (loading) return <LoadingState variant="list" count={3} />;
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;
 }
