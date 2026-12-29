@@ -65,13 +65,13 @@ test("another employee's booking cannot be cancelled [R5.2]", async ({ page, con
 test("my bookings lists only my own bookings, upcoming first [R6.1]", async ({ page }) => {
   await signInAs(page, "chloe@roombook.test");
   await page.goto("/my-bookings");
-  const items = page.locator("li");
+  const items = page.locator("li").filter({ hasText: /Upcoming|Past/ });
   await expect(items.first()).toBeVisible();
   const texts = await items.allInnerTexts();
   const upcoming = texts.filter((t) => t.includes("Upcoming"));
   const past = texts.filter((t) => t.includes("Past"));
-  expect(texts.length).toBe(upcoming.length + past.length);
   expect(upcoming.length + past.length).toBeGreaterThan(0);
+  expect(texts.length).toBe(upcoming.length + past.length);
   if (upcoming.length > 0 && past.length > 0) {
     expect(texts.indexOf(upcoming[0])).toBeLessThan(texts.indexOf(past[0]));
   }

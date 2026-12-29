@@ -68,8 +68,13 @@ test("a booking whose end is not after its start is refused [R4.2]", async ({ pl
 
 test("an overlapping booking in the same room is refused [R4.3]", async ({ playwright, baseURL }) => {
   const ava = await signedInAs(playwright, baseURL, AVA);
-  const date = weekdayAhead(2);
-  const first = await book(ava, { roomId: ATLAS, date, startTime: "09:00", endTime: "10:00" });
+  let date = weekdayAhead(2);
+  let first = await book(ava, { roomId: ATLAS, date, startTime: "09:00", endTime: "10:00" });
+  // An earlier run may already hold this slot, so move on to the next free weekday.
+  for (let n = 3; first.status() === 409 && n < 80; n++) {
+    date = weekdayAhead(n);
+    first = await book(ava, { roomId: ATLAS, date, startTime: "09:00", endTime: "10:00" });
+  }
   expect(first.status()).toBe(201);
   const clash = await book(ava, { roomId: ATLAS, date, startTime: "09:30", endTime: "10:30" });
   expect(clash.status()).toBe(409);

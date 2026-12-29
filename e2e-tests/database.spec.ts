@@ -20,8 +20,19 @@ function databaseUrl() {
 }
 
 test("first run creates three employees, two rooms and five bookings [R7.1]", async () => {
+  // Other tests add their own rows to this database, so check the seeded rows by id.
   const db = await getDb();
-  expect(await counts(db)).toEqual({ users: 3, rooms: 2, bookings: 5 });
+  const seeded = async (table: string, ids: string[]) => {
+    const marks = ids.map(() => "?").join(", ");
+    const res = await db.execute({
+      sql: `SELECT COUNT(*) AS n FROM ${table} WHERE id IN (${marks})`,
+      args: ids,
+    });
+    return Number(res.rows[0].n);
+  };
+  expect(await seeded("users", ["u-ava", "u-ben", "u-chloe"])).toBe(3);
+  expect(await seeded("rooms", ["r-atlas", "r-harbour"])).toBe(2);
+  expect(await seeded("bookings", ["b-1", "b-2", "b-3", "b-4", "b-5"])).toBe(5);
 });
 
 test("data already stored is kept when the database is opened again [R7.2]", async () => {
