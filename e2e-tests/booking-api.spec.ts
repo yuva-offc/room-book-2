@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Playwright } from "@playwright/test";
+import { createClient } from "@libsql/client";
 
 const PASSWORD = "Welcome123!";
 const AVA = "ava@roombook.test";
@@ -149,4 +150,22 @@ test("an employee with no bookings gets an empty list [R6.2]", async ({ playwrig
   expect(signup.status()).toBe(201);
   const res = await ctx.get("/api/bookings?action=mine");
   expect((await res.json()).bookings).toEqual([]);
+});
+
+test("a booking whose start has passed cannot be cancelled [R5.3]", async ({ playwright, baseURL }) => {
+  // Bookings in the past are refused at creation, so a started booking is
+  // inserted straight into this run's isolated test database file.
+  const ava = await signedInAs(playwright, baseURL, AVA);
+  const db = createClient({ url: `file:${process.env.BOLT_DATABASE_FILE ?? "data.db"}` });
+  const id = `started-${Date.now()}`;
+  await db.execute({
+    sql: `INSERT INTO bookings (id, room_id, user_id, date, start_time, end_time, status, created_at)
+          VALUES (?, 'r-atlas', 'u-ava', ?, '09:00', '09:30', 'booked', ?)`,
+    args: [id, yesterday(), new Date().toISOString()],
+  });
+  db.close();
+
+  const res = await ava.post("/api/bookings?action=cancel", { data: { id } });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toBe("This booking has already started and cannot be cancelled");
 });

@@ -4,7 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, RequireSignIn } from "@/lib/auth";
-import Index from "./pages/Index";
+import Availability from "./pages/Availability";
+import MyBookings from "./pages/MyBookings";
 import NotFound from "./pages/NotFound";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
@@ -26,7 +27,15 @@ const App = () => (
               path="/availability"
               element={
                 <RequireSignIn>
-                  <Index />
+                  <Availability />
+                </RequireSignIn>
+              }
+            />
+            <Route
+              path="/my-bookings"
+              element={
+                <RequireSignIn>
+                  <MyBookings />
                 </RequireSignIn>
               }
             />
