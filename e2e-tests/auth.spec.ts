@@ -24,7 +24,7 @@ test("a wrong password shows an error and stays on sign-in [R1.2]", async ({ pag
 test("signing out returns to the sign-in page [R1.3]", async ({ page }) => {
   await signInAs(page, SAMPLE_EMAIL, SAMPLE_PASSWORD);
   await expect(page).toHaveURL(/\/availability$/);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Sign out", { exact: true }).click();
   await expect(page).toHaveURL(/\/signin$/);
 });
 
